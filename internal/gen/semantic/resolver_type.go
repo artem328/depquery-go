@@ -319,6 +319,15 @@ func (r *Resolver) decomposeType(t types.Type) recursiveType {
 	switch tt := t.(type) {
 	case *types.Basic:
 		return newRTNamed("", tt.Name())
+	case *types.Alias:
+		// An alias keeps its own name, so that an alias of a generic type whose arguments cannot be named outside
+		// their package, such as `type SomeID = ID[some]`, can still be written. An alias that the generated code
+		// cannot name, or one with type arguments of its own, is unwrapped.
+		if obj := tt.Obj(); obj.Pkg() != nil && obj.Exported() && tt.TypeArgs().Len() == 0 {
+			return newRTNamed(obj.Pkg().Path(), obj.Name())
+		}
+
+		return r.decomposeType(types.Unalias(tt))
 	case *types.Named:
 		base := newRTNamed(
 			tt.Obj().Pkg().Path(),
