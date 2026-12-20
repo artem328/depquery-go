@@ -53,6 +53,9 @@ func (r *Renderer) generatePrefetchResolverMethodSignature(rm plan.ResolveMethod
 		}
 
 		argType = r.types[f.Type]
+		if n.Variant.Set {
+			argType = Op("*").Add(r.types[r.plan.Model.Variants[n.Variant.V].Type])
+		}
 	default:
 		panic(fmt.Errorf("unknown resolve method type: %T", rm))
 	}

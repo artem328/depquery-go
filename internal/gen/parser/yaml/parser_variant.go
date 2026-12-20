@@ -27,6 +27,8 @@ func (p *Parser) parseVariant(n *yaml.Node) schema.Variant {
 			v.Type = p.parseType(value)
 		case "relations":
 			v.Relations = p.parseRelations(value)
+		case "nested":
+			v.Nested = p.parseNestedFields(value)
 		default:
 			p.err(key, "unknown variant key: "+key.Value)
 		}

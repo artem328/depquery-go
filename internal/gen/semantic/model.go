@@ -136,9 +136,10 @@ type Relation struct {
 }
 
 type Nested struct {
-	Name string
-	From EntityID
-	To   EntityID
+	Name    string
+	From    EntityID
+	Variant Optional[VariantID]
+	To      EntityID
 }
 
 type Optional[T any] struct {

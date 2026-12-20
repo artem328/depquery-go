@@ -35,6 +35,7 @@ type (
 		Name       Value[string]
 		Type       Type
 		Relations  []Relation
+		Nested     []Nested
 		Definition Definition
 	}
 

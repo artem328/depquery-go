@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"github.com/artem328/depquery-go/internal/gen/plan"
+	"github.com/artem328/depquery-go/internal/gen/semantic"
 	. "github.com/dave/jennifer/jen"
 )
 
@@ -125,34 +126,40 @@ func (r *Renderer) generateResolverEntityResolveBlock(er plan.EntityResolution, 
 			blocks = append(blocks, r.generateResolverEntityResolveBlock(ier, fetchContext, prefetchResolver, entityVariant, include, entityLevelID)...)
 		}
 
-		var statements []Code
-
-		v := r.plan.Model.Variants[err.Variant]
-		ptrType := Op("*").Add(r.types[v.Type])
-
-		ok := Id("ok")
-
-		statements = append(statements, List(entityVariant, ok).Op(":=").Add(entity).Assert(ptrType))
-		if v.ValueAssignable {
-			valueVariant := Id("vv")
-			valueVariantOk := Id("vvOk")
-
-			statements = append(statements,
-				If(Op("!").Add(ok)).Block(
-					If(List(valueVariant, valueVariantOk).Op(":=").Add(entity).Assert(r.types[v.Type]), valueVariantOk).Block(
-						Add(entityVariant).Op("=").Op("&").Add(valueVariant),
-						Add(ok).Op("=").Add(valueVariantOk),
-					),
-				),
-			)
-		}
-
-		statements = append(statements, If(ok).Block(blocks...))
-
-		return []Code{Block(statements...)}
+		return r.generateResolverVariantBlock(err.Variant, entity, entityVariant, blocks)
 	default:
 		panic(fmt.Errorf("unknown resolution type: %T", err))
 	}
+}
+
+// generateResolverVariantBlock runs the blocks when the entity is of the variant, with the variant's pointer in
+// entityVariant.
+func (r *Renderer) generateResolverVariantBlock(vid semantic.VariantID, entity, entityVariant Code, blocks []Code) []Code {
+	var statements []Code
+
+	v := r.plan.Model.Variants[vid]
+	ptrType := Op("*").Add(r.types[v.Type])
+
+	ok := Id("ok")
+
+	statements = append(statements, List(entityVariant, ok).Op(":=").Add(entity).Assert(ptrType))
+	if v.ValueAssignable {
+		valueVariant := Id("vv")
+		valueVariantOk := Id("vvOk")
+
+		statements = append(statements,
+			If(Op("!").Add(ok)).Block(
+				If(List(valueVariant, valueVariantOk).Op(":=").Add(entity).Assert(r.types[v.Type]), valueVariantOk).Block(
+					Add(entityVariant).Op("=").Op("&").Add(valueVariant),
+					Add(ok).Op("=").Add(valueVariantOk),
+				),
+			),
+		)
+	}
+
+	statements = append(statements, If(ok).Block(blocks...))
+
+	return []Code{Block(statements...)}
 }
 
 func (r *Renderer) generateResolverEntityResolutionRelationBlock(err plan.EntityResolutionRelation, fetchContext, prefetchResolver, entity, include, entityLevelID Code) []Code {
@@ -259,10 +266,31 @@ func (r *Renderer) renderResolverNestedConstructor(nr plan.NestedResolver) {
 }
 
 func (r *Renderer) generateResolverNestedResolveBlocks(nr plan.NestedResolver, fetchContext, prefetchResolver, entity, include, entityParentID, entityLevelID Code) []Code {
-	var blocks []Code
+	entityVariant := Id("v")
+
+	var (
+		blocks   []Code
+		variants []semantic.VariantID
+	)
+
+	byVariant := make(map[semantic.VariantID][]Code)
 
 	for _, res := range nr.Resolutions {
-		blocks = append(blocks, r.generateResolverNestedResolveBlock(res, fetchContext, prefetchResolver, entity, include, entityParentID, entityLevelID)...)
+		if !res.Variant.Set {
+			blocks = append(blocks, r.generateResolverNestedResolveBlock(res, fetchContext, prefetchResolver, entity, include, entityParentID, entityLevelID)...)
+			continue
+		}
+
+		vid := res.Variant.V
+		if _, ok := byVariant[vid]; !ok {
+			variants = append(variants, vid)
+		}
+
+		byVariant[vid] = append(byVariant[vid], r.generateResolverNestedResolveBlock(res, fetchContext, prefetchResolver, entityVariant, include, entityParentID, entityLevelID)...)
+	}
+
+	for _, vid := range variants {
+		blocks = append(blocks, r.generateResolverVariantBlock(vid, entity, entityVariant, byVariant[vid])...)
 	}
 
 	return blocks

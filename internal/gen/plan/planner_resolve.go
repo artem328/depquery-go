@@ -124,6 +124,7 @@ func (p *Planner) initNestedResolvers() {
 
 			resolutions = append(resolutions, NestedResolution{
 				Nested:            n.ID,
+				Variant:           n.Variant,
 				Synthetic:         ne.Synthetic,
 				ResolveMethod:     resolveMethodByNested[n.ID],
 				NestedEntityFetch: p.nestedEntityFetchByNested[n.ID],

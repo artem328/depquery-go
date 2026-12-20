@@ -13,5 +13,9 @@ func (p *Planner) initNested() {
 			Nested: n,
 		})
 		p.nestedsByEntity[n.From] = append(p.nestedsByEntity[n.From], nid)
+
+		if n.Variant.Set {
+			p.referencingVariants[n.Variant.V]++
+		}
 	}
 }

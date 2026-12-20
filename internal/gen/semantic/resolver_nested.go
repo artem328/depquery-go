@@ -6,48 +6,63 @@ import (
 	"github.com/artem328/depquery-go/internal/gen/schema"
 )
 
-func (r *Resolver) initNested() {
-	type nestedKey struct {
-		Entity EntityID
-		Name   string
-	}
+type nestedKey struct {
+	Entity  EntityID
+	Variant Optional[VariantID]
+	Name    string
+}
 
+func (r *Resolver) initNested() {
 	seenNested := make(map[nestedKey]struct{})
 
 	for _, e := range r.schema {
-		if len(e.Nested) == 0 {
-			continue
-		}
-
 		entityName := e.Name.V
 		eid := r.seenEntities[entityName].ID
 
 		for _, n := range e.Nested {
-			nestedName := r.resolveNestedName(entityName, n)
-			key := nestedKey{
-				Entity: eid,
-				Name:   nestedName,
-			}
+			r.addNested(seenNested, entityName, "the entity", nestedKey{Entity: eid}, n)
+		}
 
-			if _, ok := seenNested[key]; ok {
-				r.eerr(entityName, fmt.Sprintf("nested field `%s` for the entity was already defined", nestedName), n.Definition)
-				continue
-			}
-			seenNested[key] = struct{}{}
-
-			nestedEntity, ok := r.seenEntities[n.Entity.V]
-			if !ok {
-				r.eerr(entityName, fmt.Sprintf("nested field `%s` references unexisting entity `%s`", nestedName, n.Entity.V), n.Entity.Definition)
+		for _, v := range e.Variants {
+			if len(v.Nested) == 0 {
 				continue
 			}
 
-			r.model.Nesteds = append(r.model.Nesteds, Nested{
-				Name: nestedName,
-				From: eid,
-				To:   nestedEntity.ID,
-			})
+			variantName := r.resolveVariantName(entityName, v)
+			variant := r.seenVariants[variantKey{EntityID: eid, Name: variantName}]
+			owner := fmt.Sprintf("the entity's variant `%s`", variantName)
+
+			for _, n := range v.Nested {
+				key := nestedKey{Entity: eid, Variant: Optional[VariantID]{V: variant.ID, Set: true}}
+
+				r.addNested(seenNested, entityName, owner, key, n)
+			}
 		}
 	}
+}
+
+// addNested adds the nested field of the entity or of its variant, which the key names and owner describes.
+func (r *Resolver) addNested(seen map[nestedKey]struct{}, entityName, owner string, key nestedKey, n schema.Nested) {
+	key.Name = r.resolveNestedName(entityName, n)
+
+	if _, ok := seen[key]; ok {
+		r.eerr(entityName, fmt.Sprintf("nested field `%s` for %s was already defined", key.Name, owner), n.Definition)
+		return
+	}
+	seen[key] = struct{}{}
+
+	nestedEntity, ok := r.seenEntities[n.Entity.V]
+	if !ok {
+		r.eerr(entityName, fmt.Sprintf("nested field `%s` of %s references unexisting entity `%s`", key.Name, owner, n.Entity.V), n.Entity.Definition)
+		return
+	}
+
+	r.model.Nesteds = append(r.model.Nesteds, Nested{
+		Name:    key.Name,
+		From:    key.Entity,
+		Variant: key.Variant,
+		To:      nestedEntity.ID,
+	})
 }
 
 func (r *Resolver) resolveNestedName(entityName string, n schema.Nested) string {

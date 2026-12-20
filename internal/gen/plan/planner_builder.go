@@ -123,19 +123,26 @@ func (p *Planner) initBuilders() {
 	}
 
 	for _, n := range p.plan.Nesteds {
-		b := builderByEntity[n.From]
-
-		if cb, ok := builderByEntity[n.To]; ok {
-			b.Builder.Methods = append(b.Builder.Methods, NestedBuilderMethod{
-				ID:           builderMethodID.Next(),
-				Nested:       n.ID,
-				ChildBuilder: cb.ID,
-			})
-			b.Builder.ChildBuilders = append(b.Builder.ChildBuilders, NestedChildBuilder{
-				Builder: cb.ID,
-				Nested:  n.ID,
-			})
+		cb, ok := builderByEntity[n.To]
+		if !ok {
+			continue
 		}
+
+		// a variant's builder embeds its entity's, which holds what the nested fields of both include
+		b := &builderByEntity[n.From].Builder.CommonBuilder
+		if n.Variant.Set {
+			b = &builderByVariant[n.Variant.V].Builder.CommonBuilder
+		}
+
+		b.Methods = append(b.Methods, NestedBuilderMethod{
+			ID:           builderMethodID.Next(),
+			Nested:       n.ID,
+			ChildBuilder: cb.ID,
+		})
+		b.ChildBuilders = append(b.ChildBuilders, NestedChildBuilder{
+			Builder: cb.ID,
+			Nested:  n.ID,
+		})
 	}
 
 	p.plan.Builders = make([]Builder, builderID.Current())

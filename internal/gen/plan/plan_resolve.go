@@ -87,6 +87,7 @@ type NestedResolver struct {
 
 type NestedResolution struct {
 	Nested            NestedID
+	Variant           semantic.Optional[semantic.VariantID]
 	Synthetic         bool
 	ResolveMethod     ResolveMethodID
 	NestedEntityFetch NestedEntityFetchID
