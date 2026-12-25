@@ -237,9 +237,21 @@ func (r *Resolver) populateTypeIndex(scope *types.Scope, tt map[string]unresolve
 			continue
 		}
 
-		named, isNamed := tn.Type().(*types.Named)
+		if alias, isAlias := tn.Type().(*types.Alias); isAlias && alias.TypeParams().Len() > 0 {
+			for _, def := range unresolved.Defs {
+				r.eerr(def.Entity, t+" is a generic alias, which is not supported. name the type it stands for", def.Def)
+			}
+
+			continue
+		}
+
+		// An alias is indexed under its own name with the type it stands for, so that the generated code names the
+		// alias. See composeType for an alias of an instance of a generic type.
+		typ := types.Unalias(tn.Type())
+
+		named, isNamed := typ.(*types.Named)
 		if !isNamed {
-			if basic, isBasic := tn.Type().(*types.Basic); isBasic {
+			if basic, isBasic := typ.(*types.Basic); isBasic {
 				r.types.addBasicType(unresolved.Raw, tn, basic)
 
 				continue
@@ -278,10 +290,23 @@ func (r *Resolver) composeType(entity string, st schema.Type) (types.Type, recur
 		return t.Basic, newRTNamed("", t.Basic.Name())
 	}
 
-	accepts := t.Named.TypeParams().Len()
 	provided := len(st.Params)
 
 	rtNamed := newRTNamed(t.TypeName.Pkg().Path(), t.TypeName.Name())
+
+	// An alias is a complete type under its own name, also when it stands for an instance of a generic type, such as
+	// `type SomeList = List[Some]`: that instance still reports the type parameters of the generic type, and they are
+	// not the alias's to provide.
+	if t.TypeName.IsAlias() {
+		if provided != 0 {
+			r.eerr(entity, fmt.Sprintf("alias `%s` accepts no type parameters, but %d were provided", st.Base.V, provided), st.Definition)
+			return nil, recursiveType{}
+		}
+
+		return t.Named, rtNamed
+	}
+
+	accepts := t.Named.TypeParams().Len()
 
 	if accepts == 0 && provided == 0 {
 		return t.Named, rtNamed
